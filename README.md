@@ -21,13 +21,12 @@ For local development, run commands through Hatch:
 ```sh
 hatch run magicmirror --help
 hatch run mm --help
-hatch run magicmirror install-deps
 ```
 
 ## Usage
 
 magicmirror currently supports PNG, JPG/JPEG, WEBP, JSON, YAML/YML, TOML, XML,
-ZIP, TAR, TAR.GZ, and TGZ conversion for files and directories.
+ZIP, TAR, TAR.GZ, TGZ, and read-only RAR conversion for files and directories.
 
 Convert a file:
 
@@ -76,20 +75,13 @@ Convert archives:
 ```sh
 magicmirror archive.tar archive.zip
 mm archive.tgz archive.zip
+magicmirror archive.rar archive.zip
 magicmirror source_dir archive.tar.gz
 ```
 
-Archive conversion uses the standard-library helper `tools/zipperzero.py`. The
-helper is downloaded automatically when archive conversion needs it, or manually
-with:
-
-```sh
-magicmirror install-deps
-mm install-deps
-```
-
-Archive member paths are preserved. Unsafe member paths, such as absolute paths
-or paths containing `..`, are skipped during archive conversion.
+Archive conversion is backed by `patool`. Some archive formats, especially RAR
+input, may require system archive tools available on `PATH`. RAR output is not
+supported.
 
 The Python API exposes the same behavior:
 

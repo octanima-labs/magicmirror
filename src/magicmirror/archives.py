@@ -1,16 +1,13 @@
-import shutil
 from pathlib import Path
-from tempfile import TemporaryDirectory
-from types import ModuleType
-from zipfile import ZipInfo
 
-from magicmirror import deps
+import patoolib
 
 
 SUPPORTED_FORMATS = {
+    ".rar": "rar",
     ".tar": "tar",
-    ".tar.gz": "tar.gz",
-    ".tgz": "tar.gz",
+    ".tar.gz": "gztar",
+    ".tgz": "gztar",
     ".zip": "zip",
 }
 
@@ -40,8 +37,22 @@ def convert(
 def pack_dir(source: str | Path, dest: str | Path, *, dst_ext: str | None = None) -> Path:
     source_path = Path(source)
     dest_path = Path(dest)
-    _resolve_format(dst_ext, _archive_suffix(dest_path), "destination")
-    _load_zipperzero().ZipperZero.create(source_path, dest_path, force=True)
+    dest_format = _resolve_format(dst_ext, _archive_suffix(dest_path), "destination")
+    _reject_rar_output(dest_format)
+    dest_path.parent.mkdir(parents=True, exist_ok=True)
+    _remove_existing_file(dest_path)
+
+    try:
+        patoolib.create_archive(
+            str(dest_path),
+            (str(source_path),),
+            verbosity=-1,
+            interactive=False,
+            format=dest_format,
+        )
+    except Exception as error:
+        raise ValueError(f"Archive creation failed for {source_path} -> {dest_path}: {error}") from error
+
     return dest_path
 
 
@@ -59,15 +70,20 @@ def convert_single(
         raise IsADirectoryError(dest_path)
 
     _resolve_format(src_ext, _archive_suffix(source_path), "source")
-    _resolve_format(dst_ext, _archive_suffix(dest_path), "destination")
+    dest_format = _resolve_format(dst_ext, _archive_suffix(dest_path), "destination")
+    _reject_rar_output(dest_format)
     dest_path.parent.mkdir(parents=True, exist_ok=True)
+    _remove_existing_file(dest_path)
 
-    zipperzero = _load_zipperzero()
-    with TemporaryDirectory() as temp_dir:
-        staged = Path(temp_dir) / "archive"
-        staged.mkdir()
-        _extract_safe_members(zipperzero, source_path, staged)
-        zipperzero.ZipperZero.create(staged, dest_path, force=True)
+    try:
+        patoolib.repack_archive(
+            str(source_path),
+            str(dest_path),
+            verbosity=-1,
+            interactive=False,
+        )
+    except Exception as error:
+        raise ValueError(f"Archive conversion failed for {source_path} -> {dest_path}: {error}") from error
 
     return dest_path
 
@@ -91,6 +107,7 @@ def convert_dir(
 
     source_ext = _normalize_supported_ext(src_ext, "source")
     dest_ext = _normalize_supported_ext(dst_ext, "destination")
+    _reject_rar_output(SUPPORTED_FORMATS[dest_ext])
     dest_path.mkdir(parents=True, exist_ok=True)
 
     outputs: list[Path] = []
@@ -101,60 +118,6 @@ def convert_dir(
             outputs.append(output_path)
 
     return outputs
-
-
-def _extract_safe_members(zipperzero: ModuleType, source: Path, dest: Path) -> None:
-    with zipperzero.ZipperZero(source) as archive:
-        if archive.format == "zip":
-            _extract_zip_members(zipperzero, archive.archive.infolist(), archive.archive, dest)
-        else:
-            _extract_tar_members(zipperzero, archive.archive.getmembers(), archive.archive, dest)
-
-
-def _extract_zip_members(
-    zipperzero: ModuleType,
-    members: list[ZipInfo],
-    archive,
-    dest: Path,
-) -> None:
-    for member in members:
-        name = member.filename
-        if not _is_safe_member(zipperzero, name):
-            continue
-
-        target = dest / name
-        if member.is_dir():
-            target.mkdir(parents=True, exist_ok=True)
-            continue
-
-        target.parent.mkdir(parents=True, exist_ok=True)
-        with archive.open(member) as source_file, target.open("wb") as output_file:
-            shutil.copyfileobj(source_file, output_file)
-
-
-def _extract_tar_members(zipperzero: ModuleType, members, archive, dest: Path) -> None:
-    for member in members:
-        if not _is_safe_member(zipperzero, member.name):
-            continue
-        if member.issym() or member.islnk() or not (member.isfile() or member.isdir()):
-            continue
-
-        target = dest / member.name
-        if member.isdir():
-            target.mkdir(parents=True, exist_ok=True)
-            continue
-
-        extracted = archive.extractfile(member)
-        if extracted is None:
-            continue
-
-        target.parent.mkdir(parents=True, exist_ok=True)
-        with extracted, target.open("wb") as output_file:
-            shutil.copyfileobj(extracted, output_file)
-
-
-def _is_safe_member(zipperzero: ModuleType, name: str) -> bool:
-    return bool(zipperzero._safe_member_name(name))
 
 
 def _resolve_format(explicit_ext: str | None, path_ext: str, label: str) -> str:
@@ -188,5 +151,11 @@ def _archive_stem(path: Path) -> str:
     return path.name[: -len(suffix)] if suffix else path.stem
 
 
-def _load_zipperzero() -> ModuleType:
-    return deps.load_zipperzero()
+def _reject_rar_output(dest_format: str) -> None:
+    if dest_format == "rar":
+        raise ValueError("RAR output is not supported")
+
+
+def _remove_existing_file(path: Path) -> None:
+    if path.exists():
+        path.unlink()
