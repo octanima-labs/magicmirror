@@ -89,7 +89,7 @@ Enhance an image with a local AI backend:
 magicmirror enhance input.jpg output.png
 mm enhance input.jpg output.png --ai-scale 4
 magicmirror enhance input.jpg output.png --ai-model realesrgan-x4plus --tile 400
-magicmirror enhance input.jpg output.png --backend waifu2x-ncnn-vulkan --ai-scale 2
+magicmirror enhance input.jpg output.png --backend waifu2x-ncnn-vulkan --ai-model anime --ai-scale 2
 magicmirror enhance input.jpg output.png --backend swinir --tile 400
 magicmirror enhance input.jpg output.png --backend swinir --ai-model real_sr_x2 --ai-scale 2
 ```
@@ -118,8 +118,9 @@ and `real_sr_x4_large`. Missing SwinIR model weights are downloaded on demand
 from pinned upstream URLs into `src/magicmirror/tools/ai/swinir/models/`.
 `--ai-scale`, when provided, must match the selected SwinIR model scale.
 
-`waifu2x-ncnn-vulkan` supports `--ai-scale` and `--tile`; model directory
-selection is reserved for future backend-specific flags.
+`waifu2x-ncnn-vulkan` supports bundled model aliases `cunet`, `anime`, and
+`photo`. Missing waifu2x model directories require rerunning
+`magicmirror install-ai-backend waifu2x-ncnn-vulkan`.
 
 The Python API exposes the same behavior:
 

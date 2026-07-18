@@ -9,6 +9,7 @@ from magicmirror.ai_backends import (
     WAIFU2X_BACKEND,
     SwinIRModel,
     ensure_realesrgan_model,
+    ensure_waifu2x_model,
     ensure_swinir_model,
     resolve_swinir_model,
 )
@@ -192,14 +193,13 @@ def _build_waifu2x_command(
     ai_model: str | None = None,
     tile: int | None = None,
 ) -> list[str]:
-    if ai_model is not None:
-        raise ValueError("ai-model is only supported for realesrgan-ncnn-vulkan")
-
     command = [str(executable), "-i", str(source), "-o", str(dest)]
     if ai_scale is not None:
         if ai_scale <= 0:
             raise ValueError("ai-scale must be greater than 0")
         command.extend(["-s", str(ai_scale)])
+    if ai_model is not None:
+        command.extend(["-m", str(ensure_waifu2x_model(executable.parent, ai_model))])
     if tile is not None:
         if tile < 0:
             raise ValueError("tile must be greater than or equal to 0")

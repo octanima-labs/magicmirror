@@ -39,6 +39,11 @@ REALESRGAN_MODELS = (
     "realesrgan-x4plus-anime",
     "realesr-animevideov3",
 )
+WAIFU2X_MODELS = {
+    "cunet": "models-cunet",
+    "anime": "models-upconv_7_anime_style_art_rgb",
+    "photo": "models-upconv_7_photo",
+}
 DEFAULT_SWINIR_MODEL = "real_sr_x4"
 
 
@@ -91,6 +96,22 @@ def ensure_realesrgan_model(backend_dir: Path, model_name: str) -> str:
             f"Rerun `magicmirror install-ai-backend {REALESRGAN_BACKEND}`."
         )
     return model_name
+
+
+def ensure_waifu2x_model(backend_dir: Path, model_name: str) -> Path:
+    try:
+        model_dir_name = WAIFU2X_MODELS[model_name]
+    except KeyError as error:
+        supported = ", ".join(WAIFU2X_MODELS)
+        raise ValueError(f"Unsupported waifu2x model: {model_name}. Supported models: {supported}") from error
+
+    model_dir = backend_dir / model_dir_name
+    if not model_dir.is_dir():
+        raise FileNotFoundError(
+            f"waifu2x model directory not found for {model_name}: {model_dir}. "
+            f"Rerun `magicmirror install-ai-backend {WAIFU2X_BACKEND}`."
+        )
+    return model_dir
 
 
 def resolve_swinir_model(model_name: str | None) -> SwinIRModel:

@@ -45,12 +45,15 @@ def test_build_waifu2x_command_includes_supported_options(tmp_path: Path) -> Non
     executable = tmp_path / "waifu2x-ncnn-vulkan"
     source = tmp_path / "source.png"
     dest = tmp_path / "dest.png"
+    model_dir = tmp_path / "models-upconv_7_anime_style_art_rgb"
+    model_dir.mkdir()
 
     assert enhancement._build_waifu2x_command(
         executable,
         source,
         dest,
         ai_scale=2,
+        ai_model="anime",
         tile=128,
     ) == [
         str(executable),
@@ -60,18 +63,30 @@ def test_build_waifu2x_command_includes_supported_options(tmp_path: Path) -> Non
         str(dest),
         "-s",
         "2",
+        "-m",
+        str(model_dir),
         "-t",
         "128",
     ]
 
 
-def test_build_waifu2x_command_rejects_ai_model(tmp_path: Path) -> None:
-    with pytest.raises(ValueError, match="ai-model is only supported"):
+def test_build_waifu2x_command_rejects_unknown_model(tmp_path: Path) -> None:
+    with pytest.raises(ValueError, match="Unsupported waifu2x model: missing"):
         enhancement._build_waifu2x_command(
             tmp_path / "waifu2x-ncnn-vulkan",
             tmp_path / "source.png",
             tmp_path / "dest.png",
-            ai_model="models-cunet",
+            ai_model="missing",
+        )
+
+
+def test_build_waifu2x_command_rejects_missing_model_dir(tmp_path: Path) -> None:
+    with pytest.raises(FileNotFoundError, match="Rerun `magicmirror install-ai-backend waifu2x-ncnn-vulkan`"):
+        enhancement._build_waifu2x_command(
+            tmp_path / "waifu2x-ncnn-vulkan",
+            tmp_path / "source.png",
+            tmp_path / "dest.png",
+            ai_model="photo",
         )
 
 
@@ -190,6 +205,8 @@ def test_enhance_runs_waifu2x_backend(
     source.write_bytes(b"image")
     executable.parent.mkdir(parents=True)
     executable.write_text("binary", encoding="utf-8")
+    model_dir = executable.parent / "models-cunet"
+    model_dir.mkdir()
     commands: list[list[str]] = []
 
     def fake_run(command: list[str], check: bool, cwd: Path) -> subprocess.CompletedProcess[str]:
@@ -201,7 +218,7 @@ def test_enhance_runs_waifu2x_backend(
     monkeypatch.setattr(enhancement, "AI_TOOLS_DIR", tmp_path / "tools" / "ai")
     monkeypatch.setattr(enhancement.subprocess, "run", fake_run)
 
-    assert enhancement.enhance(source, dest, backend="waifu2x-ncnn-vulkan", ai_scale=2, tile=128) == dest
+    assert enhancement.enhance(source, dest, backend="waifu2x-ncnn-vulkan", ai_scale=2, ai_model="cunet", tile=128) == dest
     assert commands == [
         [
             str(executable),
@@ -211,6 +228,8 @@ def test_enhance_runs_waifu2x_backend(
             str(dest),
             "-s",
             "2",
+            "-m",
+            str(model_dir),
             "-t",
             "128",
         ]
