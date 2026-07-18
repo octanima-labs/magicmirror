@@ -5,7 +5,7 @@ from PIL import Image, features
 
 import magicmirror
 from magicmirror.cli import main
-from magicmirror.images import convert
+from magicmirror.conversion import convert
 
 
 def save_image(path: Path, image_format: str | None = None) -> None:

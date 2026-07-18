@@ -1,3 +1,3 @@
-from magicmirror.images import convert
+from magicmirror.conversion import convert
 
 __all__ = ["convert"]
