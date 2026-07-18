@@ -1,5 +1,6 @@
 import argparse
 from collections.abc import Sequence
+import subprocess
 import sys
 
 from magicmirror import convert
@@ -82,9 +83,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         parser = build_install_ai_backend_parser()
         args = parser.parse_args(raw_args[1:])
         try:
-            install_ai_backend(args.backend)
-        except NotImplementedError as exc:
+            output = install_ai_backend(args.backend)
+        except (OSError, ValueError, subprocess.CalledProcessError) as exc:
             parser.error(str(exc))
+        print(output)
         return 0
 
     parser = build_parser()

@@ -45,8 +45,10 @@ def enhance(
     return dest_path
 
 
-def install_ai_backend(backend: str) -> None:
-    raise NotImplementedError(f"install-ai-backend is not implemented yet for {backend}")
+def install_ai_backend(backend: str) -> Path:
+    from magicmirror.ai_backends import install_ai_backend as _install_ai_backend
+
+    return _install_ai_backend(backend)
 
 
 def _backend_executable(backend: str) -> Path:

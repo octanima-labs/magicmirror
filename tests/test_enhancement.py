@@ -1,9 +1,11 @@
 import subprocess
 from pathlib import Path
+import zipfile
 
 import pytest
 from PIL import Image
 
+from magicmirror import ai_backends
 from magicmirror import enhancement
 from magicmirror.cli import main
 
@@ -163,14 +165,140 @@ def test_cli_enhance_missing_backend_uses_argparse_error(
     assert "AI backend executable not found" in captured.err
 
 
-def test_cli_install_ai_backend_stub_uses_argparse_error(capsys: pytest.CaptureFixture[str]) -> None:
+def test_cli_install_ai_backend_prints_output_path(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    install_path = tmp_path / "tools" / "ai" / "realesrgan-ncnn-vulkan"
+
+    def fake_install_ai_backend(backend: str) -> Path:
+        assert backend == "realesrgan-ncnn-vulkan"
+        return install_path
+
+    monkeypatch.setattr("magicmirror.cli.install_ai_backend", fake_install_ai_backend)
+
+    assert main(["install-ai-backend", "realesrgan-ncnn-vulkan"]) == 0
+
+    captured = capsys.readouterr()
+    assert captured.out == f"{install_path}\n"
+    assert captured.err == ""
+
+
+def test_cli_install_ai_backend_error_uses_argparse_error(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    def fake_install_ai_backend(backend: str) -> Path:
+        raise ValueError(f"Unsupported AI backend: {backend}")
+
+    monkeypatch.setattr("magicmirror.cli.install_ai_backend", fake_install_ai_backend)
+
     with pytest.raises(SystemExit) as exc_info:
-        main(["install-ai-backend", "realesrgan-ncnn-vulkan"])
+        main(["install-ai-backend", "missing"])
 
     captured = capsys.readouterr()
     assert exc_info.value.code == 2
     assert "usage: magicmirror install-ai-backend" in captured.err
-    assert "not implemented yet" in captured.err
+    assert "Unsupported AI backend: missing" in captured.err
+
+
+@pytest.mark.parametrize(
+    ("backend", "expected_asset"),
+    [
+        ("realesrgan-ncnn-vulkan", "realesrgan-ncnn-vulkan-20220424-ubuntu.zip"),
+        ("waifu2x-ncnn-vulkan", "waifu2x-ncnn-vulkan-20250915-linux.zip"),
+    ],
+)
+def test_install_ncnn_backend_extracts_archive_and_marks_executable(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    backend: str,
+    expected_asset: str,
+) -> None:
+    tools_dir = tmp_path / "tools" / "ai"
+    old_file = tools_dir / backend / "old.txt"
+    old_file.parent.mkdir(parents=True)
+    old_file.write_text("old", encoding="utf-8")
+    downloaded_urls: list[str] = []
+
+    def fake_download(url: str, dest: Path) -> None:
+        downloaded_urls.append(url)
+        with zipfile.ZipFile(dest, "w") as archive:
+            archive.writestr(f"{backend}/README.txt", "backend")
+            archive.writestr(f"{backend}/{backend}", "binary")
+
+    monkeypatch.setattr(ai_backends, "AI_TOOLS_DIR", tools_dir)
+    monkeypatch.setattr(ai_backends.sys, "platform", "linux")
+    monkeypatch.setattr(ai_backends, "_download", fake_download)
+
+    install_path = ai_backends.install_ai_backend(backend)
+    executable = install_path / backend
+
+    assert install_path == tools_dir / backend
+    assert executable.exists()
+    assert executable.stat().st_mode & 0o111
+    assert not old_file.exists()
+    assert len(downloaded_urls) == 1
+    assert expected_asset in downloaded_urls[0]
+
+
+def test_install_ai_backend_rejects_unknown_backend() -> None:
+    with pytest.raises(ValueError, match="Unsupported AI backend: missing"):
+        ai_backends.install_ai_backend("missing")
+
+
+def test_install_swinir_creates_repo_model_and_local_venv(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    tools_dir = tmp_path / "tools" / "ai"
+    commands: list[list[str]] = []
+
+    def fake_download(url: str, dest: Path) -> None:
+        if url == ai_backends.SWINIR_REPO_URL:
+            with zipfile.ZipFile(dest, "w") as archive:
+                archive.writestr("SwinIR-main/main_test_swinir.py", "script")
+                archive.writestr("SwinIR-main/models/network_swinir.py", "model")
+            return
+        if url == ai_backends.SWINIR_MODEL_URL:
+            dest.write_bytes(b"model")
+            return
+        raise AssertionError(f"unexpected url: {url}")
+
+    class FakeEnvBuilder:
+        def __init__(self, *, with_pip: bool) -> None:
+            assert with_pip is True
+
+        def create(self, env_dir: Path) -> None:
+            python = ai_backends._venv_python(env_dir)
+            python.parent.mkdir(parents=True)
+            python.write_text("python", encoding="utf-8")
+
+    def fake_run(command: list[str], check: bool) -> subprocess.CompletedProcess[str]:
+        assert check is True
+        commands.append(command)
+        return subprocess.CompletedProcess(command, 0)
+
+    monkeypatch.setattr(ai_backends, "AI_TOOLS_DIR", tools_dir)
+    monkeypatch.setattr(ai_backends, "_download", fake_download)
+    monkeypatch.setattr(ai_backends.venv, "EnvBuilder", FakeEnvBuilder)
+    monkeypatch.setattr(ai_backends.subprocess, "run", fake_run)
+
+    install_path = ai_backends.install_ai_backend("swinir")
+
+    assert install_path == tools_dir / "swinir"
+    assert (install_path / "repo" / "main_test_swinir.py").exists()
+    assert (install_path / "models" / ai_backends.SWINIR_MODEL_NAME).read_bytes() == b"model"
+    assert commands == [
+        [
+            str(install_path / "venv" / "bin" / "python"),
+            "-m",
+            "pip",
+            "install",
+            *ai_backends.SWINIR_PIP_PACKAGES,
+        ]
+    ]
 
 
 def test_cli_convert_path_still_works(

@@ -91,14 +91,26 @@ mm enhance input.jpg output.png --ai-scale 4
 magicmirror enhance input.jpg output.png --ai-model realesrgan-x4plus --tile 400
 ```
 
-The first enhancement backend is `realesrgan-ncnn-vulkan`. magicmirror looks for
-the backend executable under `src/magicmirror/tools/ai/realesrgan-ncnn-vulkan/`
-inside the installed package or source tree. The future installer command exists
-but does not install anything yet:
+The first runtime enhancement backend is `realesrgan-ncnn-vulkan`. Install it
+before first use:
 
 ```sh
 magicmirror install-ai-backend realesrgan-ncnn-vulkan
 ```
+
+The installer can also prepare `waifu2x-ncnn-vulkan` and `swinir` for future
+runtime integration:
+
+```sh
+magicmirror install-ai-backend waifu2x-ncnn-vulkan
+magicmirror install-ai-backend swinir
+```
+
+Backend installation downloads pinned upstream assets into
+`src/magicmirror/tools/ai/<backend>/` inside the installed package or source
+tree. SwinIR uses its own backend-local virtual environment under
+`src/magicmirror/tools/ai/swinir/venv` and installs only its default real-world
+x4 model for now. After installation, enhancement runs offline.
 
 The Python API exposes the same behavior:
 
