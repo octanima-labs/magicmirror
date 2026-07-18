@@ -5,7 +5,7 @@ build-backend = "hatchling.build"
 [project]
 name = "magicmirror"
 version = "0.1.0"
-description = "Project description"
+description = "Offline file conversion tools, starting with image conversion"
 readme = "README.md"
 license = "MIT"
 authors = [
@@ -23,13 +23,13 @@ classifiers = [
   "Programming Language :: Python :: 3.13",
 ]
 dependencies = [
-  "2ning",
+  "pillow>=12.1.1"
 ]
 
 [project.urls]
-Repository = "REPO_URL"
-Documentation = "DOCS_URL"
-Issues = "ISSUES_URL"
+Repository = "https://github.com/octanima-labs/magicmirror"
+Documentation = "https://github.com/octanima-labs/magicmirror#readme"
+Issues = "https://github.com/octanima-labs/magicmirror/issues"
 
 [dependency-groups]
 dev = [
