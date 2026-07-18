@@ -4,7 +4,14 @@ import subprocess
 from pathlib import Path
 import tempfile
 
-from magicmirror.ai_backends import SWINIR_BACKEND, SWINIR_MODEL_NAME, WAIFU2X_BACKEND
+from magicmirror.ai_backends import (
+    SWINIR_BACKEND,
+    WAIFU2X_BACKEND,
+    SwinIRModel,
+    ensure_realesrgan_model,
+    ensure_swinir_model,
+    resolve_swinir_model,
+)
 
 
 REALESRGAN_BACKEND = "realesrgan-ncnn-vulkan"
@@ -72,22 +79,27 @@ def _enhance_swinir(
     ai_model: str | None = None,
     tile: int | None = None,
 ) -> Path:
+    backend_dir = AI_TOOLS_DIR / SWINIR_BACKEND
     repo_dir = _swinir_repo_dir()
+    model = resolve_swinir_model(ai_model)
+    _validate_swinir_options(model, ai_scale=ai_scale, tile=tile)
+    ensure_swinir_model(backend_dir, ai_model)
+
     with tempfile.TemporaryDirectory() as temp_name:
         input_dir = Path(temp_name) / "input"
         input_dir.mkdir()
         input_path = input_dir / source.name
         shutil.copy2(source, input_path)
 
-        output_path = _swinir_output_path(repo_dir, input_path)
+        output_path = _swinir_output_path(repo_dir, input_path, model)
         if output_path.exists():
             output_path.unlink()
 
         command = _build_swinir_command(
             repo_dir,
             input_dir,
+            model,
             ai_scale=ai_scale,
-            ai_model=ai_model,
             tile=tile,
         )
         try:
@@ -125,7 +137,6 @@ def _swinir_repo_dir() -> Path:
     backend_dir = AI_TOOLS_DIR / SWINIR_BACKEND
     repo_dir = backend_dir / "repo"
     python = _swinir_python(backend_dir)
-    model_path = backend_dir / "models" / SWINIR_MODEL_NAME
     script = repo_dir / "main_test_swinir.py"
 
     if not python.exists():
@@ -136,10 +147,6 @@ def _swinir_repo_dir() -> Path:
         raise FileNotFoundError(
             f"SwinIR script not found: {script}. Run `magicmirror install-ai-backend {SWINIR_BACKEND}`."
         )
-    if not model_path.exists():
-        raise FileNotFoundError(
-            f"SwinIR model not found: {model_path}. Run `magicmirror install-ai-backend {SWINIR_BACKEND}`."
-        )
     return repo_dir
 
 
@@ -149,8 +156,8 @@ def _swinir_python(backend_dir: Path) -> Path:
     return backend_dir / "venv" / "bin" / "python"
 
 
-def _swinir_output_path(repo_dir: Path, input_path: Path) -> Path:
-    return repo_dir / "results" / "swinir_real_sr_x4" / f"{input_path.stem}_SwinIR.png"
+def _swinir_output_path(repo_dir: Path, input_path: Path, model: SwinIRModel) -> Path:
+    return repo_dir / "results" / model.result_dir / f"{input_path.stem}_SwinIR.png"
 
 
 def _build_realesrgan_command(
@@ -168,7 +175,7 @@ def _build_realesrgan_command(
             raise ValueError("ai-scale must be greater than 0")
         command.extend(["-s", str(ai_scale)])
     if ai_model is not None:
-        command.extend(["-n", ai_model])
+        command.extend(["-n", ensure_realesrgan_model(executable.parent, ai_model)])
     if tile is not None:
         if tile < 0:
             raise ValueError("tile must be greater than or equal to 0")
@@ -203,17 +210,12 @@ def _build_waifu2x_command(
 def _build_swinir_command(
     repo_dir: Path,
     input_dir: Path,
+    model: SwinIRModel,
     *,
     ai_scale: int | None = None,
-    ai_model: str | None = None,
     tile: int | None = None,
 ) -> list[str]:
-    if ai_model is not None:
-        raise ValueError("ai-model is only supported for realesrgan-ncnn-vulkan")
-    if ai_scale not in (None, 4):
-        raise ValueError("swinir currently supports only ai-scale 4")
-    if tile is not None and tile < 0:
-        raise ValueError("tile must be greater than or equal to 0")
+    _validate_swinir_options(model, ai_scale=ai_scale, tile=tile)
 
     backend_dir = repo_dir.parent
     command = [
@@ -222,12 +224,21 @@ def _build_swinir_command(
         "--task",
         "real_sr",
         "--scale",
-        "4",
+        str(model.scale),
         "--model_path",
-        str(backend_dir / "models" / SWINIR_MODEL_NAME),
+        str(backend_dir / "models" / model.filename),
         "--folder_lq",
         str(input_dir),
     ]
+    if model.large_model:
+        command.append("--large_model")
     if tile is not None:
         command.extend(["--tile", str(tile)])
     return command
+
+
+def _validate_swinir_options(model: SwinIRModel, *, ai_scale: int | None = None, tile: int | None = None) -> None:
+    if ai_scale is not None and ai_scale != model.scale:
+        raise ValueError(f"swinir model requires ai-scale {model.scale}")
+    if tile is not None and tile < 0:
+        raise ValueError("tile must be greater than or equal to 0")

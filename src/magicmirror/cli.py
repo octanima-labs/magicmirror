@@ -46,7 +46,7 @@ def build_enhance_parser() -> argparse.ArgumentParser:
         help="AI backend to use: realesrgan-ncnn-vulkan, waifu2x-ncnn-vulkan, or swinir.",
     )
     parser.add_argument("--ai-scale", type=int, help="AI upscale ratio for supported backends.")
-    parser.add_argument("--ai-model", help="Real-ESRGAN model name.")
+    parser.add_argument("--ai-model", help="Real-ESRGAN or SwinIR model name.")
     parser.add_argument("--tile", type=int, help="Tile size for supported backends. Use 0 for backend default.")
     return parser
 

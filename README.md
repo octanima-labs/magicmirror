@@ -91,6 +91,7 @@ mm enhance input.jpg output.png --ai-scale 4
 magicmirror enhance input.jpg output.png --ai-model realesrgan-x4plus --tile 400
 magicmirror enhance input.jpg output.png --backend waifu2x-ncnn-vulkan --ai-scale 2
 magicmirror enhance input.jpg output.png --backend swinir --tile 400
+magicmirror enhance input.jpg output.png --backend swinir --ai-model real_sr_x2 --ai-scale 2
 ```
 
 Install a backend before first use:
@@ -107,10 +108,18 @@ tree. SwinIR uses its own backend-local virtual environment under
 `src/magicmirror/tools/ai/swinir/venv` and installs only its default real-world
 x4 model for now. After installation, enhancement runs offline.
 
-`--ai-model` is currently Real-ESRGAN-only. `waifu2x-ncnn-vulkan` supports
-`--ai-scale` and `--tile`. `swinir` supports `--tile` and its installed default
-x4 model; passing `--ai-scale` with SwinIR must use `4` until backend-specific
-model selection flags are added.
+`--ai-model` is supported for Real-ESRGAN and SwinIR. Real-ESRGAN validates
+known bundled ncnn models and asks you to reinstall the backend if the model
+files are missing. Supported Real-ESRGAN model names are `realesrgan-x4plus`,
+`realesrnet-x4plus`, `realesrgan-x4plus-anime`, and `realesr-animevideov3`.
+
+SwinIR supports real-world super-resolution models `real_sr_x2`, `real_sr_x4`,
+and `real_sr_x4_large`. Missing SwinIR model weights are downloaded on demand
+from pinned upstream URLs into `src/magicmirror/tools/ai/swinir/models/`.
+`--ai-scale`, when provided, must match the selected SwinIR model scale.
+
+`waifu2x-ncnn-vulkan` supports `--ai-scale` and `--tile`; model directory
+selection is reserved for future backend-specific flags.
 
 The Python API exposes the same behavior:
 

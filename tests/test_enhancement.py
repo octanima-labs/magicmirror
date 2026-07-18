@@ -14,6 +14,10 @@ def test_build_realesrgan_command_includes_options(tmp_path: Path) -> None:
     executable = tmp_path / "realesrgan-ncnn-vulkan"
     source = tmp_path / "source.png"
     dest = tmp_path / "dest.png"
+    model_dir = tmp_path / "models"
+    model_dir.mkdir()
+    (model_dir / "realesrgan-x4plus.param").write_text("param", encoding="utf-8")
+    (model_dir / "realesrgan-x4plus.bin").write_bytes(b"bin")
 
     assert enhancement._build_realesrgan_command(
         executable,
@@ -71,11 +75,32 @@ def test_build_waifu2x_command_rejects_ai_model(tmp_path: Path) -> None:
         )
 
 
+def test_build_realesrgan_command_rejects_missing_model_files(tmp_path: Path) -> None:
+    with pytest.raises(FileNotFoundError, match="Rerun `magicmirror install-ai-backend realesrgan-ncnn-vulkan`"):
+        enhancement._build_realesrgan_command(
+            tmp_path / "realesrgan-ncnn-vulkan",
+            tmp_path / "source.png",
+            tmp_path / "dest.png",
+            ai_model="realesrgan-x4plus",
+        )
+
+
+def test_build_realesrgan_command_rejects_unknown_model(tmp_path: Path) -> None:
+    with pytest.raises(ValueError, match="Unsupported Real-ESRGAN model: missing"):
+        enhancement._build_realesrgan_command(
+            tmp_path / "realesrgan-ncnn-vulkan",
+            tmp_path / "source.png",
+            tmp_path / "dest.png",
+            ai_model="missing",
+        )
+
+
 def test_build_swinir_command_uses_default_model_and_tile(tmp_path: Path) -> None:
     repo_dir = tmp_path / "tools" / "ai" / "swinir" / "repo"
     input_dir = tmp_path / "input"
+    model = ai_backends.resolve_swinir_model(None)
 
-    assert enhancement._build_swinir_command(repo_dir, input_dir, ai_scale=4, tile=64) == [
+    assert enhancement._build_swinir_command(repo_dir, input_dir, model, ai_scale=4, tile=64) == [
         str(tmp_path / "tools" / "ai" / "swinir" / "venv" / "bin" / "python"),
         str(repo_dir / "main_test_swinir.py"),
         "--task",
@@ -83,7 +108,7 @@ def test_build_swinir_command_uses_default_model_and_tile(tmp_path: Path) -> Non
         "--scale",
         "4",
         "--model_path",
-        str(tmp_path / "tools" / "ai" / "swinir" / "models" / ai_backends.SWINIR_MODEL_NAME),
+        str(tmp_path / "tools" / "ai" / "swinir" / "models" / model.filename),
         "--folder_lq",
         str(input_dir),
         "--tile",
@@ -94,11 +119,23 @@ def test_build_swinir_command_uses_default_model_and_tile(tmp_path: Path) -> Non
 def test_build_swinir_command_rejects_unsupported_options(tmp_path: Path) -> None:
     repo_dir = tmp_path / "tools" / "ai" / "swinir" / "repo"
     input_dir = tmp_path / "input"
+    model = ai_backends.resolve_swinir_model("real_sr_x2")
 
-    with pytest.raises(ValueError, match="ai-model is only supported"):
-        enhancement._build_swinir_command(repo_dir, input_dir, ai_model="other")
-    with pytest.raises(ValueError, match="only ai-scale 4"):
-        enhancement._build_swinir_command(repo_dir, input_dir, ai_scale=2)
+    with pytest.raises(ValueError, match="Unsupported SwinIR model"):
+        ai_backends.resolve_swinir_model("other")
+    with pytest.raises(ValueError, match="requires ai-scale 2"):
+        enhancement._build_swinir_command(repo_dir, input_dir, model, ai_scale=4)
+
+
+def test_build_swinir_command_uses_large_model_flag(tmp_path: Path) -> None:
+    repo_dir = tmp_path / "tools" / "ai" / "swinir" / "repo"
+    input_dir = tmp_path / "input"
+    model = ai_backends.resolve_swinir_model("real_sr_x4_large")
+
+    command = enhancement._build_swinir_command(repo_dir, input_dir, model)
+
+    assert "--large_model" in command
+    assert str(tmp_path / "tools" / "ai" / "swinir" / "models" / model.filename) in command
 
 
 def test_enhance_runs_realesrgan_backend(
@@ -111,6 +148,10 @@ def test_enhance_runs_realesrgan_backend(
     source.write_bytes(b"image")
     executable.parent.mkdir(parents=True)
     executable.write_text("binary", encoding="utf-8")
+    model_dir = executable.parent / "models"
+    model_dir.mkdir()
+    (model_dir / "realesrgan-x4plus.param").write_text("param", encoding="utf-8")
+    (model_dir / "realesrgan-x4plus.bin").write_bytes(b"bin")
     commands: list[list[str]] = []
 
     def fake_run(command: list[str], check: bool, cwd: Path) -> subprocess.CompletedProcess[str]:
@@ -121,7 +162,7 @@ def test_enhance_runs_realesrgan_backend(
     monkeypatch.setattr(enhancement, "AI_TOOLS_DIR", tmp_path / "tools" / "ai")
     monkeypatch.setattr(enhancement.subprocess, "run", fake_run)
 
-    assert enhancement.enhance(source, dest, ai_scale=2, ai_model="model", tile=128) == dest
+    assert enhancement.enhance(source, dest, ai_scale=2, ai_model="realesrgan-x4plus", tile=128) == dest
     assert commands == [
         [
             str(executable),
@@ -132,7 +173,7 @@ def test_enhance_runs_realesrgan_backend(
             "-s",
             "2",
             "-n",
-            "model",
+            "realesrgan-x4plus",
             "-t",
             "128",
         ]
@@ -224,6 +265,52 @@ def test_enhance_runs_swinir_backend_and_copies_output(
         "--folder_lq",
     ]
     assert commands[0][-2:] == ["--tile", "64"]
+
+
+def test_enhance_swinir_downloads_selected_missing_model(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    source = tmp_path / "source.png"
+    dest = tmp_path / "dest.png"
+    backend_dir = tmp_path / "tools" / "ai" / "swinir"
+    repo_dir = backend_dir / "repo"
+    python = backend_dir / "venv" / "bin" / "python"
+    selected_model = ai_backends.resolve_swinir_model("real_sr_x2")
+    source.write_bytes(b"image")
+    python.parent.mkdir(parents=True)
+    python.write_text("python", encoding="utf-8")
+    repo_dir.mkdir(parents=True)
+    (repo_dir / "main_test_swinir.py").write_text("script", encoding="utf-8")
+    downloaded_urls: list[str] = []
+    commands: list[list[str]] = []
+
+    def fake_download(url: str, dest_path: Path) -> None:
+        downloaded_urls.append(url)
+        dest_path.parent.mkdir(parents=True, exist_ok=True)
+        dest_path.write_bytes(b"model")
+
+    def fake_run(command: list[str], check: bool, cwd: Path) -> subprocess.CompletedProcess[str]:
+        assert check is True
+        assert cwd == repo_dir
+        commands.append(command)
+        input_dir = Path(command[command.index("--folder_lq") + 1])
+        output = repo_dir / "results" / selected_model.result_dir / f"{(input_dir / source.name).stem}_SwinIR.png"
+        output.parent.mkdir(parents=True)
+        output.write_bytes(b"enhanced-x2")
+        return subprocess.CompletedProcess(command, 0)
+
+    monkeypatch.setattr(enhancement, "AI_TOOLS_DIR", tmp_path / "tools" / "ai")
+    monkeypatch.setattr(ai_backends, "_download", fake_download)
+    monkeypatch.setattr(enhancement.subprocess, "run", fake_run)
+
+    assert enhancement.enhance(source, dest, backend="swinir", ai_model="real_sr_x2", ai_scale=2) == dest
+
+    assert downloaded_urls == [selected_model.url]
+    assert (backend_dir / "models" / selected_model.filename).read_bytes() == b"model"
+    assert dest.read_bytes() == b"enhanced-x2"
+    assert commands[0][commands[0].index("--scale") + 1] == "2"
+    assert commands[0][commands[0].index("--model_path") + 1] == str(backend_dir / "models" / selected_model.filename)
 
 
 def test_enhance_missing_backend_raises_clear_error(

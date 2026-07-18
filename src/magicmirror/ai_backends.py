@@ -1,3 +1,4 @@
+from dataclasses import dataclass
 import os
 from pathlib import Path
 import shutil
@@ -28,9 +29,40 @@ WAIFU2X_URLS = {
 }
 SWINIR_COMMIT = "6545850fbf8df298df73d81f3e8cba638787c8bd"
 SWINIR_REPO_URL = f"https://github.com/JingyunLiang/SwinIR/archive/{SWINIR_COMMIT}.zip"
+SWINIR_RELEASE_URL = "https://github.com/JingyunLiang/SwinIR/releases/download/v0.0"
 SWINIR_MODEL_NAME = "003_realSR_BSRGAN_DFO_s64w8_SwinIR-M_x4_GAN.pth"
-SWINIR_MODEL_URL = f"https://github.com/JingyunLiang/SwinIR/releases/download/v0.0/{SWINIR_MODEL_NAME}"
+SWINIR_MODEL_URL = f"{SWINIR_RELEASE_URL}/{SWINIR_MODEL_NAME}"
 SWINIR_PIP_PACKAGES = ("torch", "numpy", "opencv-python", "timm", "requests")
+REALESRGAN_MODELS = (
+    "realesrgan-x4plus",
+    "realesrnet-x4plus",
+    "realesrgan-x4plus-anime",
+    "realesr-animevideov3",
+)
+DEFAULT_SWINIR_MODEL = "real_sr_x4"
+
+
+@dataclass(frozen=True)
+class SwinIRModel:
+    filename: str
+    scale: int
+    large_model: bool = False
+
+    @property
+    def url(self) -> str:
+        return f"{SWINIR_RELEASE_URL}/{self.filename}"
+
+    @property
+    def result_dir(self) -> str:
+        suffix = "_large" if self.large_model else ""
+        return f"swinir_real_sr_x{self.scale}{suffix}"
+
+
+SWINIR_MODELS = {
+    "real_sr_x2": SwinIRModel("003_realSR_BSRGAN_DFO_s64w8_SwinIR-M_x2_GAN.pth", 2),
+    DEFAULT_SWINIR_MODEL: SwinIRModel(SWINIR_MODEL_NAME, 4),
+    "real_sr_x4_large": SwinIRModel("003_realSR_BSRGAN_DFOWMFC_s64w8_SwinIR-L_x4_GAN.pth", 4, True),
+}
 
 
 def install_ai_backend(backend: str) -> Path:
@@ -43,6 +75,39 @@ def install_ai_backend(backend: str) -> Path:
 
     supported = ", ".join(SUPPORTED_BACKENDS)
     raise ValueError(f"Unsupported AI backend: {backend}. Supported backends: {supported}")
+
+
+def ensure_realesrgan_model(backend_dir: Path, model_name: str) -> str:
+    if model_name not in REALESRGAN_MODELS:
+        supported = ", ".join(REALESRGAN_MODELS)
+        raise ValueError(f"Unsupported Real-ESRGAN model: {model_name}. Supported models: {supported}")
+
+    model_dir = backend_dir / "models"
+    missing = [path for path in (model_dir / f"{model_name}.param", model_dir / f"{model_name}.bin") if not path.exists()]
+    if missing:
+        missing_paths = ", ".join(str(path) for path in missing)
+        raise FileNotFoundError(
+            f"Real-ESRGAN model files not found for {model_name}: {missing_paths}. "
+            f"Rerun `magicmirror install-ai-backend {REALESRGAN_BACKEND}`."
+        )
+    return model_name
+
+
+def resolve_swinir_model(model_name: str | None) -> SwinIRModel:
+    selected = DEFAULT_SWINIR_MODEL if model_name is None else model_name
+    try:
+        return SWINIR_MODELS[selected]
+    except KeyError as error:
+        supported = ", ".join(SWINIR_MODELS)
+        raise ValueError(f"Unsupported SwinIR model: {selected}. Supported models: {supported}") from error
+
+
+def ensure_swinir_model(backend_dir: Path, model_name: str | None) -> SwinIRModel:
+    model = resolve_swinir_model(model_name)
+    model_path = backend_dir / "models" / model.filename
+    if not model_path.exists():
+        _download(model.url, model_path)
+    return model
 
 
 def _install_ncnn_backend(backend: str, urls: dict[str, str]) -> Path:
