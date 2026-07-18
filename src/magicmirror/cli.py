@@ -1,13 +1,17 @@
 import argparse
 from collections.abc import Sequence
+import sys
 
 from magicmirror import convert
+from magicmirror.deps import install_deps
 
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="magicmirror",
         description="Convert files between supported formats offline.",
+        epilog="commands:\n  install-deps    Download optional local helper tools.",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     parser.add_argument("source", help="Source file or directory to convert.")
     parser.add_argument("dest", help="Destination file or directory to write.")
@@ -22,9 +26,22 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def build_install_deps_parser() -> argparse.ArgumentParser:
+    return argparse.ArgumentParser(
+        prog="magicmirror install-deps",
+        description="Download optional local helper tools used by magicmirror.",
+    )
+
+
 def main(argv: Sequence[str] | None = None) -> int:
+    raw_args = list(sys.argv[1:] if argv is None else argv)
+    if raw_args[:1] == ["install-deps"]:
+        build_install_deps_parser().parse_args(raw_args[1:])
+        print(install_deps())
+        return 0
+
     parser = build_parser()
-    args = parser.parse_args(argv)
+    args = parser.parse_args(raw_args)
 
     try:
         outputs = convert(

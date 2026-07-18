@@ -2,9 +2,7 @@
 
 magicmirror is a fully offline file conversion toolkit.
 
-The first milestone focuses on image conversion and serialization conversion.
-Archive conversion is planned after the package and current converters are
-stable.
+The first milestone focuses on image, serialization, and archive conversion.
 
 magicmirror is inspired by [ConvertAPI](https://www.convertapi.com/), but it is
 not affiliated with ConvertAPI and does not depend on any online conversion
@@ -23,12 +21,13 @@ For local development, run commands through Hatch:
 ```sh
 hatch run magicmirror --help
 hatch run mm --help
+hatch run magicmirror install-deps
 ```
 
 ## Usage
 
-magicmirror currently supports PNG, JPG/JPEG, WEBP, JSON, YAML/YML, TOML, and
-XML conversion for files and directories.
+magicmirror currently supports PNG, JPG/JPEG, WEBP, JSON, YAML/YML, TOML, XML,
+ZIP, TAR, TAR.GZ, and TGZ conversion for files and directories.
 
 Convert a file:
 
@@ -59,6 +58,26 @@ magicmirror data.xml data.json
 
 Serialization output is written in a pretty, deterministic format where the
 target format supports it.
+
+Convert archives:
+
+```sh
+magicmirror archive.tar archive.zip
+mm archive.tgz archive.zip
+magicmirror source_dir archive.tar.gz
+```
+
+Archive conversion uses the standard-library helper `tools/zipperzero.py`. The
+helper is downloaded automatically when archive conversion needs it, or manually
+with:
+
+```sh
+magicmirror install-deps
+mm install-deps
+```
+
+Archive member paths are preserved. Unsafe member paths, such as absolute paths
+or paths containing `..`, are skipped during archive conversion.
 
 The Python API exposes the same behavior:
 
