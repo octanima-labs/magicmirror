@@ -31,6 +31,10 @@ Repository = "https://github.com/octanima-labs/magicmirror"
 Documentation = "https://github.com/octanima-labs/magicmirror#readme"
 Issues = "https://github.com/octanima-labs/magicmirror/issues"
 
+[project.scripts]
+magicmirror = "magicmirror.cli:main"
+mm = "magicmirror.cli:main"
+
 [dependency-groups]
 dev = [
   "build",

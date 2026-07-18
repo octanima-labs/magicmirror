@@ -11,18 +11,47 @@ service.
 
 ## Installation
 
-Packaging is still being normalized. Install instructions will be added once the
-public interface is stable.
+Install from the repository root or a built distribution:
+
+```sh
+pip install .
+```
+
+For local development, run commands through Hatch:
+
+```sh
+hatch run magicmirror --help
+hatch run mm --help
+```
 
 ## Usage
 
-The current implementation lives in `src/magicmirror/images.py` and supports
-PNG, JPG/JPEG, and WEBP conversion for files and directories.
+magicmirror currently supports PNG, JPG/JPEG, and WEBP conversion for files and
+directories.
 
-A stable CLI has not been added yet. The current Python API is still pre-release:
+Convert a file:
+
+```sh
+magicmirror source.webp dest.png
+# or
+mm source.webp dest.png
+```
+
+Convert matching files in a directory:
+
+```sh
+magicmirror source_dir dest_dir --src-ext webp --dst-ext png
+# or
+mm source_dir dest_dir --src-ext webp --dst-ext png
+```
+
+Directory conversion requires `--src-ext` and `--dst-ext`. File conversion can
+infer extensions from file names, and explicit extension flags take precedence.
+
+The Python API exposes the same behavior:
 
 ```python
-from magicmirror.images import convert
+from magicmirror import convert
 
 convert("source.webp", "dest.png")
 convert("source_dir", "dest_dir", src_ext="webp", dst_ext="png")
