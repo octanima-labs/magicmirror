@@ -207,6 +207,19 @@ def test_cross_domain_conversion_raises_clear_error(tmp_path: Path) -> None:
         raise AssertionError("Expected cross-domain conversion to fail")
 
 
+def test_serialization_rejects_image_options(tmp_path: Path) -> None:
+    source = tmp_path / "source.json"
+    dest = tmp_path / "dest.yaml"
+    write_json(source)
+
+    try:
+        convert(source, dest, width=100)
+    except ValueError as exc:
+        assert str(exc) == "Image options are only supported for image conversions"
+    else:
+        raise AssertionError("Expected serialization conversion to reject image options")
+
+
 def test_cross_domain_xml_to_image_raises_clear_error(tmp_path: Path) -> None:
     source = FIXTURES / "data.xml"
     dest = tmp_path / "dest.png"

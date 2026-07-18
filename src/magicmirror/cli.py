@@ -23,6 +23,14 @@ def build_parser() -> argparse.ArgumentParser:
         "--dst-ext",
         help="Destination extension override. Required for directory conversion.",
     )
+    parser.add_argument("--width", type=int, help="Resize image output to this width.")
+    parser.add_argument("--height", type=int, help="Resize image output to this height.")
+    parser.add_argument("--scale", type=float, help="Scale image output by this factor.")
+    parser.add_argument(
+        "--quality",
+        type=int,
+        help="Image quality for JPG/JPEG and WEBP output, from 1 to 100.",
+    )
     return parser
 
 
@@ -49,6 +57,10 @@ def main(argv: Sequence[str] | None = None) -> int:
             args.dest,
             src_ext=args.src_ext,
             dst_ext=args.dst_ext,
+            width=args.width,
+            height=args.height,
+            scale=args.scale,
+            quality=args.quality,
         )
     except (OSError, ValueError) as exc:
         parser.error(str(exc))

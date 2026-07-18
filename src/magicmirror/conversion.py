@@ -14,6 +14,10 @@ def convert(
     *,
     src_ext: str | None = None,
     dst_ext: str | None = None,
+    width: int | None = None,
+    height: int | None = None,
+    scale: float | None = None,
+    quality: int | None = None,
 ) -> list[Path]:
     source_path = Path(source)
     dest_path = Path(dest)
@@ -23,15 +27,27 @@ def convert(
     if source_path.is_dir() and src_ext is None:
         dest_ext = _normalize_ext(dst_ext if dst_ext is not None else _path_ext(dest_path), "destination")
         if dest_ext in ARCHIVE_EXTENSIONS:
+            _reject_image_options(width=width, height=height, scale=scale, quality=quality)
             return archives.convert(source_path, dest_path, dst_ext=dest_ext)
 
     source_ext, dest_ext = _resolve_extensions(source_path, dest_path, src_ext, dst_ext)
 
     if source_ext in IMAGE_EXTENSIONS and dest_ext in IMAGE_EXTENSIONS:
-        return images.convert(source_path, dest_path, src_ext=source_ext, dst_ext=dest_ext)
+        return images.convert(
+            source_path,
+            dest_path,
+            src_ext=source_ext,
+            dst_ext=dest_ext,
+            width=width,
+            height=height,
+            scale=scale,
+            quality=quality,
+        )
     if source_ext in SERIALIZATION_EXTENSIONS and dest_ext in SERIALIZATION_EXTENSIONS:
+        _reject_image_options(width=width, height=height, scale=scale, quality=quality)
         return serialization.convert(source_path, dest_path, src_ext=source_ext, dst_ext=dest_ext)
     if source_ext in ARCHIVE_EXTENSIONS and dest_ext in ARCHIVE_EXTENSIONS:
+        _reject_image_options(width=width, height=height, scale=scale, quality=quality)
         return archives.convert(source_path, dest_path, src_ext=source_ext, dst_ext=dest_ext)
 
     raise ValueError(f"Unsupported conversion from {source_ext} to {dest_ext}")
@@ -77,3 +93,14 @@ def _path_ext(path: Path) -> str:
     if suffixes[-2:] == [".tar", ".gz"]:
         return ".tar.gz"
     return path.suffix
+
+
+def _reject_image_options(
+    *,
+    width: int | None = None,
+    height: int | None = None,
+    scale: float | None = None,
+    quality: int | None = None,
+) -> None:
+    if any(option is not None for option in [width, height, scale, quality]):
+        raise ValueError("Image options are only supported for image conversions")

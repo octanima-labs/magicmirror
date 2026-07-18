@@ -17,6 +17,11 @@ def assert_image_format(path: Path, image_format: str) -> None:
         assert image.format == image_format
 
 
+def assert_image_size(path: Path, size: tuple[int, int]) -> None:
+    with Image.open(path) as image:
+        assert image.size == size
+
+
 def skip_without_webp() -> None:
     if not features.check("webp"):
         pytest.skip("Pillow was built without WEBP support")
@@ -93,3 +98,19 @@ def test_cli_reports_conversion_errors_with_argparse_style(
     assert exc_info.value.code == 2
     assert "usage: magicmirror" in captured.err
     assert "error: Directory conversion requires src_ext" in captured.err
+
+
+def test_cli_forwards_image_options(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    source = tmp_path / "source.png"
+    dest = tmp_path / "dest.jpg"
+    Image.new("RGB", (8, 4), color=(255, 0, 0)).save(source, "PNG")
+
+    assert main([str(source), str(dest), "--width", "4", "--quality", "80"]) == 0
+
+    captured = capsys.readouterr()
+    assert captured.out == f"{dest}\n"
+    assert captured.err == ""
+    assert_image_size(dest, (4, 2))

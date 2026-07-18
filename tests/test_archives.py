@@ -234,6 +234,14 @@ def test_cross_domain_archive_conversion_raises_clear_error(
         convert(FIXTURES / "archive.zip", tmp_path / "out.json")
 
 
+def test_archive_conversion_rejects_image_options(
+    fake_zipperzero: Path,
+    tmp_path: Path,
+) -> None:
+    with pytest.raises(ValueError, match="Image options are only supported"):
+        convert(FIXTURES / "archive.zip", tmp_path / "out.tar", width=100)
+
+
 def test_archive_fixtures_are_valid() -> None:
     assert zip_names(FIXTURES / "archive.zip") == ["empty/", "hello.txt", "nested/deep.txt"]
     assert tar_names(FIXTURES / "archive.tar") == ["empty", "hello.txt", "nested/deep.txt"]
