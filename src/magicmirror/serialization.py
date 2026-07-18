@@ -5,12 +5,14 @@ from pathlib import Path
 from typing import Any
 
 import tomli_w
+import xmltodict
 import yaml
 
 
 SUPPORTED_FORMATS = {
     ".json": "json",
     ".toml": "toml",
+    ".xml": "xml",
     ".yaml": "yaml",
     ".yml": "yaml",
 }
@@ -118,6 +120,7 @@ def _load(path: Path, source_format: str) -> Any:
     loaders: dict[str, Loader] = {
         "json": json.loads,
         "toml": tomllib.loads,
+        "xml": xmltodict.parse,
         "yaml": yaml.safe_load,
     }
     return loaders[source_format](text)
@@ -127,6 +130,7 @@ def _dump(data: Any, dest_format: str) -> str:
     dumpers: dict[str, Dumper] = {
         "json": _dump_json,
         "toml": tomli_w.dumps,
+        "xml": _dump_xml,
         "yaml": _dump_yaml,
     }
     return dumpers[dest_format](data)
@@ -138,3 +142,13 @@ def _dump_json(data: Any) -> str:
 
 def _dump_yaml(data: Any) -> str:
     return yaml.safe_dump(data, allow_unicode=True, sort_keys=False)
+
+
+def _dump_xml(data: Any) -> str:
+    return xmltodict.unparse(_ensure_xml_root(data), pretty=True)
+
+
+def _ensure_xml_root(data: Any) -> dict[str, Any]:
+    if isinstance(data, dict) and len(data) == 1:
+        return data
+    return {"root": data}

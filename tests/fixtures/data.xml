@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<project>
+	<name>magicmirror</name>
+	<count>2</count>
+	<enabled>true</enabled>
+	<items>json</items>
+	<items>yaml</items>
+	<items>toml</items>
+	<items>xml</items>
+	<nested>
+		<key>value</key>
+	</nested>
+</project>

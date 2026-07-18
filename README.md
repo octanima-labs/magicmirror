@@ -27,8 +27,8 @@ hatch run mm --help
 
 ## Usage
 
-magicmirror currently supports PNG, JPG/JPEG, WEBP, JSON, YAML/YML, and TOML
-conversion for files and directories.
+magicmirror currently supports PNG, JPG/JPEG, WEBP, JSON, YAML/YML, TOML, and
+XML conversion for files and directories.
 
 Convert a file:
 
@@ -54,6 +54,7 @@ Convert serialization formats:
 ```sh
 magicmirror data.json data.yaml
 mm config.toml config.json
+magicmirror data.xml data.json
 ```
 
 Serialization output is written in a pretty, deterministic format where the

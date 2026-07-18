@@ -1,0 +1,8 @@
+[project]
+name = "magicmirror"
+count = 2
+enabled = true
+items = ["json", "yaml", "toml", "xml"]
+
+[project.nested]
+key = "value"
