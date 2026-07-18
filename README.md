@@ -83,6 +83,23 @@ Archive conversion is backed by `patool`. Some archive formats, especially RAR
 input, may require system archive tools available on `PATH`. RAR output is not
 supported.
 
+Enhance an image with a local AI backend:
+
+```sh
+magicmirror enhance input.jpg output.png
+mm enhance input.jpg output.png --ai-scale 4
+magicmirror enhance input.jpg output.png --ai-model realesrgan-x4plus --tile 400
+```
+
+The first enhancement backend is `realesrgan-ncnn-vulkan`. magicmirror looks for
+the backend executable under `src/magicmirror/tools/ai/realesrgan-ncnn-vulkan/`
+inside the installed package or source tree. The future installer command exists
+but does not install anything yet:
+
+```sh
+magicmirror install-ai-backend realesrgan-ncnn-vulkan
+```
+
 The Python API exposes the same behavior:
 
 ```python

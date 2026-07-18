@@ -3,6 +3,7 @@ from collections.abc import Sequence
 import sys
 
 from magicmirror import convert
+from magicmirror.enhancement import enhance, install_ai_backend
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -31,8 +32,61 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def build_enhance_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="magicmirror enhance",
+        description="Enhance an image with a local AI backend.",
+    )
+    parser.add_argument("source", help="Source image to enhance.")
+    parser.add_argument("dest", help="Destination image to write.")
+    parser.add_argument(
+        "--backend",
+        default="realesrgan-ncnn-vulkan",
+        help="AI backend to use. Currently supported: realesrgan-ncnn-vulkan.",
+    )
+    parser.add_argument("--ai-scale", type=int, help="Real-ESRGAN upscale ratio.")
+    parser.add_argument("--ai-model", help="Real-ESRGAN model name.")
+    parser.add_argument("--tile", type=int, help="Real-ESRGAN tile size. Use 0 for no tiling.")
+    return parser
+
+
+def build_install_ai_backend_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="magicmirror install-ai-backend",
+        description="Install a local AI enhancement backend.",
+    )
+    parser.add_argument("backend", help="AI backend to install.")
+    return parser
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     raw_args = list(sys.argv[1:] if argv is None else argv)
+    if raw_args[:1] == ["enhance"]:
+        parser = build_enhance_parser()
+        args = parser.parse_args(raw_args[1:])
+        try:
+            output = enhance(
+                args.source,
+                args.dest,
+                backend=args.backend,
+                ai_scale=args.ai_scale,
+                ai_model=args.ai_model,
+                tile=args.tile,
+            )
+        except (OSError, ValueError) as exc:
+            parser.error(str(exc))
+        print(output)
+        return 0
+
+    if raw_args[:1] == ["install-ai-backend"]:
+        parser = build_install_ai_backend_parser()
+        args = parser.parse_args(raw_args[1:])
+        try:
+            install_ai_backend(args.backend)
+        except NotImplementedError as exc:
+            parser.error(str(exc))
+        return 0
+
     parser = build_parser()
     args = parser.parse_args(raw_args)
 
