@@ -89,19 +89,14 @@ Enhance an image with a local AI backend:
 magicmirror enhance input.jpg output.png
 mm enhance input.jpg output.png --ai-scale 4
 magicmirror enhance input.jpg output.png --ai-model realesrgan-x4plus --tile 400
+magicmirror enhance input.jpg output.png --backend waifu2x-ncnn-vulkan --ai-scale 2
+magicmirror enhance input.jpg output.png --backend swinir --tile 400
 ```
 
-The first runtime enhancement backend is `realesrgan-ncnn-vulkan`. Install it
-before first use:
+Install a backend before first use:
 
 ```sh
 magicmirror install-ai-backend realesrgan-ncnn-vulkan
-```
-
-The installer can also prepare `waifu2x-ncnn-vulkan` and `swinir` for future
-runtime integration:
-
-```sh
 magicmirror install-ai-backend waifu2x-ncnn-vulkan
 magicmirror install-ai-backend swinir
 ```
@@ -111,6 +106,11 @@ Backend installation downloads pinned upstream assets into
 tree. SwinIR uses its own backend-local virtual environment under
 `src/magicmirror/tools/ai/swinir/venv` and installs only its default real-world
 x4 model for now. After installation, enhancement runs offline.
+
+`--ai-model` is currently Real-ESRGAN-only. `waifu2x-ncnn-vulkan` supports
+`--ai-scale` and `--tile`. `swinir` supports `--tile` and its installed default
+x4 model; passing `--ai-scale` with SwinIR must use `4` until backend-specific
+model selection flags are added.
 
 The Python API exposes the same behavior:
 

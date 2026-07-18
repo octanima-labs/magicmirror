@@ -37,6 +37,70 @@ def test_build_realesrgan_command_includes_options(tmp_path: Path) -> None:
     ]
 
 
+def test_build_waifu2x_command_includes_supported_options(tmp_path: Path) -> None:
+    executable = tmp_path / "waifu2x-ncnn-vulkan"
+    source = tmp_path / "source.png"
+    dest = tmp_path / "dest.png"
+
+    assert enhancement._build_waifu2x_command(
+        executable,
+        source,
+        dest,
+        ai_scale=2,
+        tile=128,
+    ) == [
+        str(executable),
+        "-i",
+        str(source),
+        "-o",
+        str(dest),
+        "-s",
+        "2",
+        "-t",
+        "128",
+    ]
+
+
+def test_build_waifu2x_command_rejects_ai_model(tmp_path: Path) -> None:
+    with pytest.raises(ValueError, match="ai-model is only supported"):
+        enhancement._build_waifu2x_command(
+            tmp_path / "waifu2x-ncnn-vulkan",
+            tmp_path / "source.png",
+            tmp_path / "dest.png",
+            ai_model="models-cunet",
+        )
+
+
+def test_build_swinir_command_uses_default_model_and_tile(tmp_path: Path) -> None:
+    repo_dir = tmp_path / "tools" / "ai" / "swinir" / "repo"
+    input_dir = tmp_path / "input"
+
+    assert enhancement._build_swinir_command(repo_dir, input_dir, ai_scale=4, tile=64) == [
+        str(tmp_path / "tools" / "ai" / "swinir" / "venv" / "bin" / "python"),
+        str(repo_dir / "main_test_swinir.py"),
+        "--task",
+        "real_sr",
+        "--scale",
+        "4",
+        "--model_path",
+        str(tmp_path / "tools" / "ai" / "swinir" / "models" / ai_backends.SWINIR_MODEL_NAME),
+        "--folder_lq",
+        str(input_dir),
+        "--tile",
+        "64",
+    ]
+
+
+def test_build_swinir_command_rejects_unsupported_options(tmp_path: Path) -> None:
+    repo_dir = tmp_path / "tools" / "ai" / "swinir" / "repo"
+    input_dir = tmp_path / "input"
+
+    with pytest.raises(ValueError, match="ai-model is only supported"):
+        enhancement._build_swinir_command(repo_dir, input_dir, ai_model="other")
+    with pytest.raises(ValueError, match="only ai-scale 4"):
+        enhancement._build_swinir_command(repo_dir, input_dir, ai_scale=2)
+
+
 def test_enhance_runs_realesrgan_backend(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
@@ -75,6 +139,93 @@ def test_enhance_runs_realesrgan_backend(
     ]
 
 
+def test_enhance_runs_waifu2x_backend(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    source = tmp_path / "source.png"
+    dest = tmp_path / "dest.png"
+    executable = tmp_path / "tools" / "ai" / "waifu2x-ncnn-vulkan" / "waifu2x-ncnn-vulkan"
+    source.write_bytes(b"image")
+    executable.parent.mkdir(parents=True)
+    executable.write_text("binary", encoding="utf-8")
+    commands: list[list[str]] = []
+
+    def fake_run(command: list[str], check: bool, cwd: Path) -> subprocess.CompletedProcess[str]:
+        assert check is True
+        assert cwd == executable.parent
+        commands.append(command)
+        return subprocess.CompletedProcess(command, 0)
+
+    monkeypatch.setattr(enhancement, "AI_TOOLS_DIR", tmp_path / "tools" / "ai")
+    monkeypatch.setattr(enhancement.subprocess, "run", fake_run)
+
+    assert enhancement.enhance(source, dest, backend="waifu2x-ncnn-vulkan", ai_scale=2, tile=128) == dest
+    assert commands == [
+        [
+            str(executable),
+            "-i",
+            str(source),
+            "-o",
+            str(dest),
+            "-s",
+            "2",
+            "-t",
+            "128",
+        ]
+    ]
+
+
+def test_enhance_runs_swinir_backend_and_copies_output(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    source = tmp_path / "source.png"
+    dest = tmp_path / "dest.png"
+    backend_dir = tmp_path / "tools" / "ai" / "swinir"
+    repo_dir = backend_dir / "repo"
+    python = backend_dir / "venv" / "bin" / "python"
+    model = backend_dir / "models" / ai_backends.SWINIR_MODEL_NAME
+    source.write_bytes(b"image")
+    python.parent.mkdir(parents=True)
+    python.write_text("python", encoding="utf-8")
+    model.parent.mkdir(parents=True)
+    model.write_bytes(b"model")
+    repo_dir.mkdir(parents=True)
+    (repo_dir / "main_test_swinir.py").write_text("script", encoding="utf-8")
+    commands: list[list[str]] = []
+
+    def fake_run(command: list[str], check: bool, cwd: Path) -> subprocess.CompletedProcess[str]:
+        assert check is True
+        assert cwd == repo_dir
+        commands.append(command)
+        input_dir = Path(command[command.index("--folder_lq") + 1])
+        output = repo_dir / "results" / "swinir_real_sr_x4" / f"{(input_dir / source.name).stem}_SwinIR.png"
+        output.parent.mkdir(parents=True)
+        output.write_bytes(b"enhanced")
+        return subprocess.CompletedProcess(command, 0)
+
+    monkeypatch.setattr(enhancement, "AI_TOOLS_DIR", tmp_path / "tools" / "ai")
+    monkeypatch.setattr(enhancement.subprocess, "run", fake_run)
+
+    assert enhancement.enhance(source, dest, backend="swinir", tile=64) == dest
+
+    assert dest.read_bytes() == b"enhanced"
+    assert len(commands) == 1
+    assert commands[0][:9] == [
+        str(python),
+        str(repo_dir / "main_test_swinir.py"),
+        "--task",
+        "real_sr",
+        "--scale",
+        "4",
+        "--model_path",
+        str(model),
+        "--folder_lq",
+    ]
+    assert commands[0][-2:] == ["--tile", "64"]
+
+
 def test_enhance_missing_backend_raises_clear_error(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
@@ -86,6 +237,28 @@ def test_enhance_missing_backend_raises_clear_error(
 
     with pytest.raises(FileNotFoundError, match="AI backend executable not found"):
         enhancement.enhance(source, dest)
+
+
+def test_enhance_rejects_unknown_backend(tmp_path: Path) -> None:
+    source = tmp_path / "source.png"
+    dest = tmp_path / "dest.png"
+    source.write_bytes(b"image")
+
+    with pytest.raises(ValueError, match="Unsupported AI backend: missing"):
+        enhancement.enhance(source, dest, backend="missing")
+
+
+def test_enhance_missing_swinir_install_raises_clear_error(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    source = tmp_path / "source.png"
+    dest = tmp_path / "dest.png"
+    source.write_bytes(b"image")
+    monkeypatch.setattr(enhancement, "AI_TOOLS_DIR", tmp_path / "tools" / "ai")
+
+    with pytest.raises(FileNotFoundError, match="SwinIR venv Python not found"):
+        enhancement.enhance(source, dest, backend="swinir")
 
 
 def test_enhance_rejects_directories(tmp_path: Path) -> None:

@@ -43,11 +43,11 @@ def build_enhance_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--backend",
         default="realesrgan-ncnn-vulkan",
-        help="AI backend to use. Currently supported: realesrgan-ncnn-vulkan.",
+        help="AI backend to use: realesrgan-ncnn-vulkan, waifu2x-ncnn-vulkan, or swinir.",
     )
-    parser.add_argument("--ai-scale", type=int, help="Real-ESRGAN upscale ratio.")
+    parser.add_argument("--ai-scale", type=int, help="AI upscale ratio for supported backends.")
     parser.add_argument("--ai-model", help="Real-ESRGAN model name.")
-    parser.add_argument("--tile", type=int, help="Real-ESRGAN tile size. Use 0 for no tiling.")
+    parser.add_argument("--tile", type=int, help="Tile size for supported backends. Use 0 for backend default.")
     return parser
 
 
